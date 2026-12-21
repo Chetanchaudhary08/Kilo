@@ -48,7 +48,7 @@ You need: a GitHub account with this repo, Node 20+, and free accounts on MongoD
    ```
    MONGODB_URI=mongodb+srv://kilo_app:YOUR_PASSWORD@cluster0.abcde.mongodb.net/kilo?retryWrites=true&w=majority&appName=Cluster0
    GEMINI_API_KEY=your-gemini-key
-   GEMINI_MODEL=gemini-2.5-flash
+   GEMINI_MODEL=gemini-3.5-flash
    OPENAI_API_KEY=
    SQUAD_DEFAULT_CODE=IRONHOSTEL
    NODE_ENV=production

@@ -52,7 +52,8 @@ async function callGemini<T>(task: JsonTask<T>, correction: string | null): Prom
       text: `Your previous answer failed validation: ${correction}\nReturn corrected JSON that matches the schema exactly.`,
     });
   }
-  const isFlash = env.GEMINI_MODEL.includes('flash');
+  // thinkingBudget 0 speeds up 2.5 Flash; on 3.x models it is slower, so leave their default thinking on.
+  const isFlash = env.GEMINI_MODEL.startsWith('gemini-2.5-flash');
   const res = await geminiClient().models.generateContent({
     model: env.GEMINI_MODEL,
     contents: [{ role: 'user', parts }],

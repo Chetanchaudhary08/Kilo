@@ -146,7 +146,13 @@ const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export async function searchFoods(q: string): Promise<FoodSearchResult[]> {
   const norm = normalizeFoodName(q);
   const re = new RegExp(escapeRegex(norm || q.trim()), 'i');
-  const local = await FoodCache.find({ $or: [{ name: re }, { aliases: re }, { key: re }] }).limit(25).lean();
+  const match = { $or: [{ name: re }, { aliases: re }, { key: re }] };
+  // Seed foods are queried separately so cached Open Food Facts products can never crowd them out.
+  const [seed, cached] = await Promise.all([
+    FoodCache.find({ ...match, source: 'seed' }).limit(25).lean(),
+    FoodCache.find({ ...match, source: { $ne: 'seed' } }).limit(25).lean(),
+  ]);
+  const local = [...seed, ...cached];
   local.sort((a, b) => {
     const rank = (d: typeof a) => (d.source === 'seed' ? 0 : 1) + (normalizeFoodName(d.name).startsWith(norm) ? 0 : 0.5);
     return rank(a) - rank(b) || a.name.length - b.name.length;
