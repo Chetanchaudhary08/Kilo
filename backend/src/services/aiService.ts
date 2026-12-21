@@ -1,7 +1,10 @@
 /**
  * AI layer. Gemini (official @google/genai SDK) with JSON mode + responseSchema,
- * validated by zod. On validation failure: one retry that includes the errors.
- * Then optional OpenAI fallback. Otherwise a clear 502.
+ * validated by zod. Models are tried in order (GEMINI_MODEL, then
+ * GEMINI_FALLBACK_MODELS) inside a per-request time budget. A model that is
+ * overloaded, timing out or retired is skipped for a minute. On validation
+ * failure the same model gets one retry that includes the errors. Then optional
+ * OpenAI fallback. Otherwise a clear 502.
  */
 import { GoogleGenAI, Type, type Schema } from '@google/genai';
 import type { ZodType, ZodTypeDef } from 'zod';
@@ -22,12 +25,53 @@ export interface JsonTask<T> {
   schema: Schema;
   validator: ZodType<T, ZodTypeDef, unknown>;
   temperature?: number;
+  /** Total time allowed across all attempts. Default 25 s (the app waits 30 s). */
+  budgetMs?: number;
+  /** Longest single model call. Default 15 s. */
+  perCallMs?: number;
+}
+
+const DEFAULT_BUDGET_MS = 25_000;
+const PER_CALL_MS = 15_000;
+const MIN_CALL_MS = 3_000;
+const COOLDOWN_MS = 60_000;
+
+/** Models that recently failed for capacity reasons, and when they may be tried again. */
+const cooldownUntil = new Map<string, number>();
+
+class AITimeoutError extends Error {}
+
+function geminiModels(): string[] {
+  return [...new Set([env.GEMINI_MODEL, ...env.GEMINI_FALLBACK_MODELS])];
+}
+
+/** Overloaded, rate-limited, retired or timed out: move to the next model instead of retrying this one. */
+function isCapacityError(err: unknown): boolean {
+  if (err instanceof AITimeoutError) return true;
+  const msg = err instanceof Error ? err.message : String(err);
+  return /"code":\s*(503|429|404|500)|UNAVAILABLE|RESOURCE_EXHAUSTED|no longer available|not found|overloaded|aborted/i.test(msg);
+}
+
+async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new AITimeoutError(`timed out after ${ms} ms`));
+    }, ms);
+  });
+  try {
+    return await Promise.race([run(controller.signal), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 let gemini: GoogleGenAI | null = null;
 function geminiClient(): GoogleGenAI {
   if (!gemini) {
-    gemini = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY, httpOptions: { timeout: 45_000 } });
+    gemini = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY, httpOptions: { timeout: 60_000 } });
   }
   return gemini;
 }
@@ -44,7 +88,7 @@ function stripFences(text: string): string {
   return t;
 }
 
-async function callGemini<T>(task: JsonTask<T>, correction: string | null): Promise<T> {
+async function callGemini<T>(task: JsonTask<T>, correction: string | null, model: string, signal: AbortSignal): Promise<T> {
   const parts: { text?: string; inlineData?: { mimeType: string; data: string } }[] = [{ text: task.prompt }];
   if (task.imageBase64) parts.push({ inlineData: { mimeType: task.imageMimeType ?? 'image/jpeg', data: task.imageBase64 } });
   if (correction) {
@@ -53,24 +97,25 @@ async function callGemini<T>(task: JsonTask<T>, correction: string | null): Prom
     });
   }
   // thinkingBudget 0 speeds up 2.5 Flash; on 3.x models it is slower, so leave their default thinking on.
-  const isFlash = env.GEMINI_MODEL.startsWith('gemini-2.5-flash');
+  const isFlash = model.startsWith('gemini-2.5-flash');
   const res = await geminiClient().models.generateContent({
-    model: env.GEMINI_MODEL,
+    model,
     contents: [{ role: 'user', parts }],
     config: {
       systemInstruction: task.system,
       responseMimeType: 'application/json',
       responseSchema: task.schema,
       temperature: task.temperature ?? 0.2,
+      abortSignal: signal,
       ...(isFlash ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
     },
   });
   const text = res.text;
-  if (!text) throw new Error('Gemini returned an empty response');
+  if (!text) throw new Error(`Gemini ${model} returned an empty response`);
   return task.validator.parse(JSON.parse(stripFences(text)));
 }
 
-async function callOpenAI<T>(task: JsonTask<T>, correction: string | null): Promise<T> {
+async function callOpenAI<T>(task: JsonTask<T>, correction: string | null, timeoutMs: number): Promise<T> {
   const content: ({ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } })[] = [
     { type: 'text', text: task.prompt },
   ];
@@ -80,7 +125,7 @@ async function callOpenAI<T>(task: JsonTask<T>, correction: string | null): Prom
   if (correction) content.push({ type: 'text', text: `Your previous answer failed validation: ${correction}. Fix it.` });
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 45_000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
@@ -109,48 +154,59 @@ async function callOpenAI<T>(task: JsonTask<T>, correction: string | null): Prom
   }
 }
 
-async function withRetry<T>(
-  provider: AIProvider,
-  fn: (correction: string | null) => Promise<T>,
-  label: string,
-  errors: string[],
-): Promise<T | null> {
-  let correction: string | null = null;
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
-    try {
-      return await fn(correction);
-    } catch (err) {
-      const msg = describeError(err);
-      errors.push(`${provider}#${attempt}: ${msg}`);
-      // eslint-disable-next-line no-console
-      console.warn(`[ai] ${label} ${provider} attempt ${attempt} failed: ${msg}`);
-      const isValidation = err instanceof ZodError || err instanceof SyntaxError;
-      if (!isValidation) {
-        // Transport/API errors: retry once without a correction note.
-        correction = null;
-      } else {
-        correction = msg.slice(0, 1500);
-      }
-    }
-  }
-  return null;
-}
-
-/** Run a structured-JSON task through Gemini → (retry) → OpenAI → 502. */
+/** Run a structured-JSON task: each Gemini model in turn → OpenAI → 502, all inside the task's time budget. */
 export async function generateJSON<T>(task: JsonTask<T>): Promise<{ data: T; provider: AIProvider }> {
-  const errors: string[] = [];
-  if (hasGemini()) {
-    const data = await withRetry('gemini', (c) => callGemini(task, c), task.label, errors);
-    if (data !== null) return { data, provider: 'gemini' };
-  }
-  if (hasOpenAI()) {
-    const data = await withRetry('openai', (c) => callOpenAI(task, c), task.label, errors);
-    if (data !== null) return { data, provider: 'openai' };
-  }
   if (!hasGemini() && !hasOpenAI()) {
     throw new AppError(502, 'AI_NOT_CONFIGURED', 'AI is not configured on the server (set GEMINI_API_KEY).');
   }
-  throw new AppError(502, 'AI_UNAVAILABLE', 'The AI could not produce a valid answer. Try again or log manually.', {
+  const deadline = Date.now() + (task.budgetMs ?? DEFAULT_BUDGET_MS);
+  const remaining = () => deadline - Date.now();
+  const errors: string[] = [];
+  const fail = (who: string, err: unknown) => {
+    const msg = describeError(err).slice(0, 300);
+    errors.push(`${who}: ${msg}`);
+    // eslint-disable-next-line no-console
+    console.warn(`[ai] ${task.label} ${who} failed: ${msg}`);
+  };
+
+  if (hasGemini()) {
+    const all = geminiModels();
+    const ready = all.filter((m) => (cooldownUntil.get(m) ?? 0) <= Date.now());
+    // If every model is cooling down, try them all anyway rather than failing without a call.
+    for (const model of ready.length ? ready : all) {
+      let correction: string | null = null;
+      for (let attempt = 1; attempt <= 2 && remaining() >= MIN_CALL_MS; attempt += 1) {
+        try {
+          const data = await withTimeout(Math.min(task.perCallMs ?? PER_CALL_MS, remaining()), (signal) => callGemini(task, correction, model, signal));
+          cooldownUntil.delete(model);
+          return { data, provider: 'gemini' };
+        } catch (err) {
+          fail(`${model}#${attempt}`, err);
+          if (err instanceof ZodError || err instanceof SyntaxError) {
+            correction = describeError(err).slice(0, 1500);
+            continue;
+          }
+          if (isCapacityError(err)) cooldownUntil.set(model, Date.now() + COOLDOWN_MS);
+          break;
+        }
+      }
+      if (remaining() < MIN_CALL_MS) break;
+    }
+  }
+
+  if (hasOpenAI()) {
+    let correction: string | null = null;
+    for (let attempt = 1; attempt <= 2 && remaining() >= MIN_CALL_MS; attempt += 1) {
+      try {
+        return { data: await callOpenAI(task, correction, remaining()), provider: 'openai' };
+      } catch (err) {
+        fail(`openai#${attempt}`, err);
+        correction = err instanceof ZodError || err instanceof SyntaxError ? describeError(err).slice(0, 1500) : null;
+      }
+    }
+  }
+
+  throw new AppError(502, 'AI_UNAVAILABLE', 'The AI is busy right now. Try again in a minute or log manually.', {
     attempts: errors,
   });
 }

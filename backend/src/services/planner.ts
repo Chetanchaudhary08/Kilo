@@ -165,6 +165,8 @@ async function aiWeek(user: UserDoc, opts: GeneratePlanRequest, trainingFlags: b
   try {
     const { data } = await generateJSON<AIMealPlan>({
       label: 'meal-plan',
+      budgetMs: 55_000,
+      perCallMs: 40_000,
       system: 'You are KILO, a sports dietitian for Indian college athletes. Return structured JSON only.',
       prompt,
       schema: mealPlanGeminiSchema,

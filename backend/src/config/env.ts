@@ -15,6 +15,11 @@ const envSchema = z.object({
     .refine((v) => v.startsWith('mongodb://') || v.startsWith('mongodb+srv://'), 'MONGODB_URI must start with mongodb:// or mongodb+srv://'),
   GEMINI_API_KEY: optionalString,
   GEMINI_MODEL: z.string().default('gemini-3.5-flash'),
+  /** Tried in order when GEMINI_MODEL is overloaded, timing out or retired. Comma-separated. */
+  GEMINI_FALLBACK_MODELS: z
+    .string()
+    .default('gemini-flash-lite-latest,gemini-3-flash-preview')
+    .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
   OPENAI_API_KEY: optionalString,
   OPENAI_MODEL: z.string().default('gpt-4o-mini'),
   SQUAD_DEFAULT_CODE: z

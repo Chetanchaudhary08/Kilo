@@ -49,11 +49,13 @@ You need: a GitHub account with this repo, Node 20+, and free accounts on MongoD
    MONGODB_URI=mongodb+srv://kilo_app:YOUR_PASSWORD@cluster0.abcde.mongodb.net/kilo?retryWrites=true&w=majority&appName=Cluster0
    GEMINI_API_KEY=your-gemini-key
    GEMINI_MODEL=gemini-3.5-flash
+   GEMINI_FALLBACK_MODELS=gemini-flash-lite-latest,gemini-3-flash-preview
    OPENAI_API_KEY=
    SQUAD_DEFAULT_CODE=IRONHOSTEL
    NODE_ENV=production
    ```
-   - `OPENAI_API_KEY` is optional. It's a fallback used when Gemini fails twice; leave it empty to disable.
+   - Gemini models are often busy (503 "high demand"), and Google retires old ones for new keys (404). The server tries `GEMINI_MODEL`, then each model in `GEMINI_FALLBACK_MODELS`, and skips a failing model for a minute. If AI calls start failing, check the Railway logs for `[ai] ... failed`, then swap in a model your key can use.
+   - `OPENAI_API_KEY` is optional. It's a last-resort fallback after every Gemini model has failed; leave it empty to disable.
    - `SQUAD_DEFAULT_CODE` is the code your friends type in. Choose something unguessable, like `IRONHOSTEL-7Q2`.
    - Optionally add `ALLOWED_SQUAD_CODES=CODE2,CODE3` to allow extra squads.
    - **Don't set `PORT`.** Railway injects it, and the server listens on it.

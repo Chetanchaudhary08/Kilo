@@ -12,7 +12,7 @@
     "seed": "node dist/seed.js",
     "seed:dev": "tsx src/seed.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/services/calculator.test.ts"
+    "test": "tsx --test src/services/calculator.test.ts src/services/aiService.test.ts"
   },
   "dependencies": {
     "@google/genai": "1.30.0",
