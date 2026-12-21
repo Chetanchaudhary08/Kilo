@@ -174,10 +174,15 @@ export async function generateJSON<T>(task: JsonTask<T>): Promise<{ data: T; pro
   };
 
   if (hasGemini()) {
-    const all = geminiModels();
-    const ready = all.filter((m) => (cooldownUntil.get(m) ?? 0) <= Date.now());
-    // If every model is cooling down, try them all anyway rather than failing without a call.
-    for (const model of ready.length ? ready : all) {
+    // Models that are not cooling down go first; then, while time remains, the ones
+    // whose cool-down ends soonest. A cool-down only reorders, it never skips.
+    const now = Date.now();
+    const until = (m: string) => cooldownUntil.get(m) ?? 0;
+    const order = geminiModels()
+      .map((m, i) => ({ m, i, wait: Math.max(0, until(m) - now) }))
+      .sort((a, b) => (a.wait > 0 ? 1 : 0) - (b.wait > 0 ? 1 : 0) || (a.wait > 0 ? a.wait - b.wait : a.i - b.i))
+      .map((x) => x.m);
+    for (const model of order) {
       let correction: string | null = null;
       for (let attempt = 1; attempt <= 2 && geminiRemaining() >= MIN_CALL_MS; attempt += 1) {
         try {

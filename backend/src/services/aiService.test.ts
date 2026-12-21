@@ -51,13 +51,26 @@ test('falls through a busy model to the next one', async () => {
   assert.deepEqual(calls, ['model-a', 'model-b']);
 });
 
-test('busy model is skipped while cooling down', async () => {
+test('busy model moves to the back while cooling down', async () => {
   const { generateJSON } = await load();
   plan = { 'model-a': ['busy'], 'model-b': ['ok', 'ok'] };
   calls = [];
   await generateJSON(task);
   await generateJSON(task);
   assert.deepEqual(calls, ['model-a', 'model-b', 'model-b']);
+});
+
+test('cooled-down models are still tried when the ready ones fail', async () => {
+  const { generateJSON } = await load();
+  plan = { 'model-a': ['busy'], 'model-b': ['busy'], 'model-c': ['busy'] };
+  calls = [];
+  await assert.rejects(generateJSON(task));
+  // All three are cooling down now; model-a recovers.
+  plan = { 'model-a': ['ok'], 'model-b': ['busy'], 'model-c': ['busy'] };
+  calls = [];
+  const res = await generateJSON(task);
+  assert.equal(res.data.value, 42);
+  assert.deepEqual(calls, ['model-a']);
 });
 
 test('invalid JSON gets one corrected retry on the same model', async () => {
