@@ -27,12 +27,12 @@ export interface JsonTask<T> {
   temperature?: number;
   /** Total time allowed across all attempts. Default 25 s (the app waits 30 s). */
   budgetMs?: number;
-  /** Longest single model call. Default 15 s. */
+  /** Longest single model call. Default 10 s. */
   perCallMs?: number;
 }
 
 const DEFAULT_BUDGET_MS = 25_000;
-const PER_CALL_MS = 15_000;
+const PER_CALL_MS = 10_000;
 const MIN_CALL_MS = 3_000;
 const COOLDOWN_MS = 60_000;
 const OPENAI_RESERVE_MS = 10_000;
@@ -128,7 +128,7 @@ async function callOpenAI<T>(task: JsonTask<T>, correction: string | null, timeo
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    const res = await fetch(`${env.OPENAI_BASE_URL.replace(/\/+$/, '')}/chat/completions`, {
       method: 'POST',
       signal: controller.signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.OPENAI_API_KEY}` },

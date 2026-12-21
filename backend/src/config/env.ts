@@ -14,14 +14,16 @@ const envSchema = z.object({
     .min(1, 'MONGODB_URI is required')
     .refine((v) => v.startsWith('mongodb://') || v.startsWith('mongodb+srv://'), 'MONGODB_URI must start with mongodb:// or mongodb+srv://'),
   GEMINI_API_KEY: optionalString,
-  GEMINI_MODEL: z.string().default('gemini-3.5-flash'),
+  GEMINI_MODEL: z.string().default('gemini-flash-lite-latest'),
   /** Tried in order when GEMINI_MODEL is overloaded, timing out or retired. Comma-separated. */
   GEMINI_FALLBACK_MODELS: z
     .string()
-    .default('gemini-flash-lite-latest,gemini-3-flash-preview')
+    .default('gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.5-flash,gemini-flash-latest,gemini-3.6-flash')
     .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
   OPENAI_API_KEY: optionalString,
   OPENAI_MODEL: z.string().default('gpt-4o-mini'),
+  /** Any OpenAI-compatible endpoint, e.g. https://api.groq.com/openai/v1 (free tier). */
+  OPENAI_BASE_URL: z.string().url().default('https://api.openai.com/v1'),
   SQUAD_DEFAULT_CODE: z
     .string({ required_error: 'SQUAD_DEFAULT_CODE is required' })
     .min(3, 'SQUAD_DEFAULT_CODE must be at least 3 characters')
