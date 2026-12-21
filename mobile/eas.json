@@ -10,9 +10,9 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://YOUR-APP.up.railway.app",
-        "EXPO_PUBLIC_SQUAD_CODE": "IRONHOSTEL"
-      }
+        "EXPO_PUBLIC_API_URL": "https://kilo-production-dfeafd96.up.railway.app"
+      },
+      "environment": "preview"
     },
     "production": {
       "extends": "preview"
