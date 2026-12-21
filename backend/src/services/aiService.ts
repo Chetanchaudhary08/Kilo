@@ -35,6 +35,7 @@ const DEFAULT_BUDGET_MS = 25_000;
 const PER_CALL_MS = 15_000;
 const MIN_CALL_MS = 3_000;
 const COOLDOWN_MS = 60_000;
+const OPENAI_RESERVE_MS = 10_000;
 
 /** Models that recently failed for capacity reasons, and when they may be tried again. */
 const cooldownUntil = new Map<string, number>();
@@ -161,6 +162,9 @@ export async function generateJSON<T>(task: JsonTask<T>): Promise<{ data: T; pro
   }
   const deadline = Date.now() + (task.budgetMs ?? DEFAULT_BUDGET_MS);
   const remaining = () => deadline - Date.now();
+  // With OpenAI as a fallback, stop trying Gemini early enough to leave it a fair chance.
+  const geminiDeadline = deadline - (hasOpenAI() ? OPENAI_RESERVE_MS : 0);
+  const geminiRemaining = () => geminiDeadline - Date.now();
   const errors: string[] = [];
   const fail = (who: string, err: unknown) => {
     const msg = describeError(err).slice(0, 300);
@@ -175,9 +179,9 @@ export async function generateJSON<T>(task: JsonTask<T>): Promise<{ data: T; pro
     // If every model is cooling down, try them all anyway rather than failing without a call.
     for (const model of ready.length ? ready : all) {
       let correction: string | null = null;
-      for (let attempt = 1; attempt <= 2 && remaining() >= MIN_CALL_MS; attempt += 1) {
+      for (let attempt = 1; attempt <= 2 && geminiRemaining() >= MIN_CALL_MS; attempt += 1) {
         try {
-          const data = await withTimeout(Math.min(task.perCallMs ?? PER_CALL_MS, remaining()), (signal) => callGemini(task, correction, model, signal));
+          const data = await withTimeout(Math.min(task.perCallMs ?? PER_CALL_MS, geminiRemaining()), (signal) => callGemini(task, correction, model, signal));
           cooldownUntil.delete(model);
           return { data, provider: 'gemini' };
         } catch (err) {
@@ -190,7 +194,7 @@ export async function generateJSON<T>(task: JsonTask<T>): Promise<{ data: T; pro
           break;
         }
       }
-      if (remaining() < MIN_CALL_MS) break;
+      if (geminiRemaining() < MIN_CALL_MS) break;
     }
   }
 

@@ -86,3 +86,23 @@ test('all models busy gives AI_UNAVAILABLE', async () => {
   await assert.rejects(generateJSON(task), (e: { code?: string }) => e.code === 'AI_UNAVAILABLE');
   assert.deepEqual(calls, ['model-a', 'model-b', 'model-c']);
 });
+
+test('with OpenAI configured, a hanging Gemini chain leaves time for OpenAI', async () => {
+  process.env.OPENAI_API_KEY = 'test-openai';
+  const { generateJSON } = await load();
+  plan = { 'model-a': ['hang'], 'model-b': ['hang'], 'model-c': ['hang'] };
+  calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ choices: [{ message: { content: '{"value":7}' } }] }), { status: 200 })) as typeof fetch;
+  try {
+    const t = Date.now();
+    const res = await generateJSON({ ...task, budgetMs: 14_000, perCallMs: 4_000 });
+    assert.equal(res.provider, 'openai');
+    assert.equal(res.data.value, 7);
+    assert.ok(Date.now() - t < 6_000, `took ${Date.now() - t} ms`);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.OPENAI_API_KEY;
+  }
+});
