@@ -3,7 +3,8 @@
  * PIN, backend URL override (validated via /health), switch profile, read-only targets.
  */
 import { useEffect, useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Switch, View } from 'react-native';
+import { Pressable } from '../components/Pressable';
 import { useRouter } from 'expo-router';
 import { PHASES, SEXES, type Phase, type Sex, type UpdateUserRequest } from '@/lib/types';
 import { api, errorMessage, normalizeBaseUrl } from '@/lib/api';

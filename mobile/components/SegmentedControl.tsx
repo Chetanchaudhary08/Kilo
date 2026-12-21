@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Pressable, View, type LayoutChangeEvent } from 'react-native';
+import { View, type LayoutChangeEvent } from 'react-native';
+import { Pressable } from './Pressable';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming, Easing } from 'react-native-reanimated';
 import { palette, radius, TOUCH } from '@/lib/theme';
 import { haptic } from '@/lib/haptics';

@@ -1,6 +1,7 @@
 /** Weekly meal planner: week view, Generate, grocery checklist (optimistic toggles) with estimated cost. */
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Pressable } from '../../components/Pressable';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { GroceryItem, MealPlan } from '@/lib/types';
