@@ -157,7 +157,7 @@ async function aiWeek(user: UserDoc, opts: GeneratePlanRequest, trainingFlags: b
     opts.notes ? `User notes: ${opts.notes}` : '',
     'Use ONLY these foodKeys (grams are as eaten):',
     foods,
-    'Vary meals across days; 4–6 meals per day; realistic portions.',
+    'Vary meals across days; 4–6 meals per day; realistic portions. Meal names must only mention foods that are in that meal.',
   ]
     .filter(Boolean)
     .join('\n');
@@ -175,11 +175,10 @@ async function aiWeek(user: UserDoc, opts: GeneratePlanRequest, trainingFlags: b
     });
     const week = data.days.map((d) =>
       d.meals
-        .map((m) => ({
-          mealType: m.mealType,
-          name: m.name,
-          items: m.items.filter((i) => SEED_BY_KEY.has(i.foodKey) && i.foodKey !== 'creatine').map((i) => [i.foodKey, i.grams] as [string, number]),
-        }))
+        .map((m) => {
+          const items = m.items.filter((i) => SEED_BY_KEY.has(i.foodKey) && i.foodKey !== 'creatine').map((i) => [i.foodKey, i.grams] as [string, number]);
+          return { mealType: m.mealType, name: mealTitle(m.name, items), items };
+        })
         .filter((m) => m.items.length > 0),
     );
     return week.every((d) => d.length >= 2) ? week : null;
@@ -188,6 +187,28 @@ async function aiWeek(user: UserDoc, opts: GeneratePlanRequest, trainingFlags: b
     console.warn('[planner] AI plan failed, using templates:', err instanceof Error ? err.message : err);
     return null;
   }
+}
+
+/** Words a meal title may use without naming a food. */
+const TITLE_FILLER = new Set(['with', 'and', 'plus', 'bowl', 'plate', 'shake', 'meal', 'combo', 'mess', 'thali', 'style', 'quick', 'light', 'heavy', 'power', 'protein', 'high', 'bulk', 'post', 'workout', 'pre', 'snack', 'lunch', 'dinner', 'breakfast', 'side', 'mix', 'masala', 'homemade', 'simple', 'classic', 'hostel', 'fresh', 'healthy', 'loaded']);
+
+/**
+ * Keep the model's title only if every food it names is actually in the meal. Items
+ * with unknown foodKeys are dropped, so a title like "Whey & Rice Puffs" can outlive
+ * its rice puffs; then the title is rebuilt from the real items.
+ */
+export function mealTitle(title: string, items: [string, number][]): string {
+  const known = items
+    .map(([k]) => SEED_BY_KEY.get(k))
+    .filter((f): f is SeedFood => Boolean(f))
+    .flatMap((f) => [f.name, f.key.replace(/_/g, ' '), ...f.aliases])
+    .join(' ')
+    .toLowerCase();
+  const words = title.toLowerCase().match(/[a-z]{4,}/g) ?? [];
+  const honest = words.every((w) => TITLE_FILLER.has(w) || known.includes(w) || known.includes(w.replace(/e?s$/, '')));
+  if (honest && title.trim()) return title.trim();
+  const names = items.map(([k]) => SEED_BY_KEY.get(k)?.name.replace(/\s*\(.*\)$/, '')).filter(Boolean);
+  return names.slice(0, 3).join(' + ');
 }
 
 /* ------------------------------------------------------------------ */

@@ -73,9 +73,9 @@ function offNutrients(nm: OffNutriments = {}): Nutrients {
   });
 }
 
-async function offFetch<T>(path: string): Promise<T | null> {
+async function offFetch<T>(path: string, timeoutMs = OFF_TIMEOUT_MS): Promise<T | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), OFF_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(`${OFF_BASE}${path}`, { signal: controller.signal, headers: { 'User-Agent': USER_AGENT } });
     if (!res.ok) return null;
@@ -160,20 +160,29 @@ export async function searchFoods(q: string): Promise<FoodSearchResult[]> {
   const results = local.map(toSearchResult);
 
   if (results.length < 5) {
-    const params = new URLSearchParams({
-      search_terms: q,
-      search_simple: '1',
-      action: 'process',
-      json: '1',
-      page_size: '12',
-      fields: 'code,product_name,product_name_en,brands,nutriments,serving_quantity,serving_size,nova_group',
-    });
-    const data = await offFetch<{ products?: OffProduct[] }>(`/cgi/search.pl?${params.toString()}`);
-    if (data?.products?.length) {
+    // Both lookups share one budget so the whole search stays under the app's 10 s timeout.
+    const deadline = Date.now() + 8000;
+    const search = async (extra: Record<string, string>) => {
+      const timeLeft = deadline - Date.now();
+      if (timeLeft < 1500) return;
+      const params = new URLSearchParams({
+        search_terms: q,
+        search_simple: '1',
+        action: 'process',
+        json: '1',
+        page_size: '12',
+        fields: 'code,product_name,product_name_en,brands,nutriments,serving_quantity,serving_size,nova_group',
+        ...extra,
+      });
+      const data = await offFetch<{ products?: OffProduct[] }>(`/cgi/search.pl?${params.toString()}`, Math.min(OFF_TIMEOUT_MS, timeLeft));
+      if (!data?.products?.length) return;
       const fromOff = await cacheProducts(data.products);
       const seen = new Set(results.map((r) => r.key));
       for (const r of fromOff) if (!seen.has(r.key)) results.push(r);
-    }
+    };
+    // Products sold in India first (Amul, MuscleBlaze, Haldiram's…); worldwide only to fill up.
+    await search({ tagtype_0: 'countries', tag_contains_0: 'contains', tag_0: 'india' });
+    if (results.length < 8) await search({});
   }
   return results.slice(0, 25);
 }
