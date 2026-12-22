@@ -184,7 +184,16 @@ export async function searchFoods(q: string): Promise<FoodSearchResult[]> {
     await search({ tagtype_0: 'countries', tag_contains_0: 'contains', tag_0: 'india' });
     if (results.length < 8) await search({});
   }
-  return results.slice(0, 25);
+  // The same product is often listed under several barcodes; show it once.
+  const seenNames = new Set<string>();
+  return results
+    .filter((r) => {
+      const id = `${r.name.trim().toLowerCase()}|${(r.brand ?? '').trim().toLowerCase()}`;
+      if (seenNames.has(id)) return false;
+      seenNames.add(id);
+      return true;
+    })
+    .slice(0, 25);
 }
 
 export async function lookupBarcode(code: string): Promise<FoodSearchResult> {
