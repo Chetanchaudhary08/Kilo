@@ -11,7 +11,7 @@ import { api } from '@/lib/api';
 import { useStore } from '@/lib/store';
 import { haptic } from '@/lib/haptics';
 import { palette, space, useAccents } from '@/lib/theme';
-import { dateLabel, fmt, sumNutrients, todayKey } from '@/lib/units';
+import { dateLabel, fmt, sumNutrients, todayKey, zeroNutrients } from '@/lib/units';
 import { Card } from '@/components/Card';
 import { MacroRing } from '@/components/MacroRing';
 import { ProgressBar } from '@/components/ProgressBar';
@@ -39,7 +39,7 @@ function withoutItem(s: DaySummary, logId: string, itemId: string): DaySummary {
       return { ...m, logs, totals: sumNutrients(logs.map((l) => l.totals)) };
     })
     .filter((m) => m.logs.length > 0);
-  const totals = sumNutrients(meals.map((m) => m.totals));
+  const totals = meals.length > 0 ? sumNutrients(meals.map((m) => m.totals)) : zeroNutrients();
   return { ...s, meals, totals, itemCount: Math.max(0, s.itemCount - 1) };
 }
 

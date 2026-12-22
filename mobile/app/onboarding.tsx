@@ -13,6 +13,7 @@ import { PHASES, SEXES, type Phase, type PublicUser, type Sex, type UnitSystem }
 import { api, errorMessage, normalizeBaseUrl } from '@/lib/api';
 import { useStore } from '@/lib/store';
 import { haptic } from '@/lib/haptics';
+import { useKeyboardHeight } from '@/lib/keyboard';
 import { palette, radius, space, TOUCH } from '@/lib/theme';
 import { detectTimezone, parseLengthToCm, parseWeightToKg, weightUnit, lengthUnit } from '@/lib/units';
 import { ACTIVITY_LEVELS, PHASE_LABELS, WEEKDAY_LETTERS } from '@/lib/labels';
@@ -229,6 +230,7 @@ function CreateProfile({ onCreated, onBack }: { onCreated: (u: PublicUser, token
 
 export default function Onboarding() {
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
   const router = useRouter();
   const params = useLocalSearchParams<{ profile?: string }>();
   const storedSquad = useStore((s) => s.squadCode);
@@ -329,7 +331,7 @@ export default function Onboarding() {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ paddingTop: insets.top + space.xl, paddingBottom: insets.bottom + space.xxxl, paddingHorizontal: space.lg, gap: space.xl }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ paddingTop: insets.top + space.xl, paddingBottom: (keyboard > 0 ? keyboard : insets.bottom) + space.xxxl, paddingHorizontal: space.lg, gap: space.xl }} keyboardShouldPersistTaps="handled">
       {step === 'squad' ? (
         <Animated.View entering={FadeIn.duration(250)} style={{ gap: space.xl }}>
           <View style={{ gap: space.sm, marginTop: space.xxxl }}>

@@ -32,8 +32,17 @@ export function deterministicInsight(s: DaySummary): string | null {
   return `Protein ${protein}%, fiber ${fiber}%, water ${water}% — steady; close the gaps at your next meal.`;
 }
 
+/** Fingerprint of the numbers an insight talks about; any log, delete or drink changes it. */
+export function insightBasis(s: DaySummary): string {
+  const t = s.totals;
+  return [s.itemCount, t.calories ?? '-', t.protein_g ?? '-', t.fiber_total_g ?? '-', s.hydration.water_ml].join('|');
+}
+
 export function currentInsight(user: UserDoc, summary: DaySummary): string | null {
-  if (user.insight && user.insight.dateKey === summary.dateKey) return user.insight.text;
+  const ins = user.insight;
+  // The AI sentence quotes numbers, so only show it while the day still matches what it saw.
+  // Otherwise the rule-based sentence (always current) shows until the refresh lands.
+  if (ins && ins.dateKey === summary.dateKey && ins.basis === insightBasis(summary)) return ins.text;
   return deterministicInsight(summary);
 }
 
@@ -80,7 +89,7 @@ export function scheduleInsightRefresh(user: UserDoc, summary: DaySummary): void
       });
       await User.updateOne(
         { _id: user._id },
-        { $set: { insight: { dateKey: summary.dateKey, text: data.insight, generatedAt: new Date() } } },
+        { $set: { insight: { dateKey: summary.dateKey, text: data.insight, generatedAt: new Date(), basis: insightBasis(summary) } } },
       );
     } catch (err) {
       // eslint-disable-next-line no-console

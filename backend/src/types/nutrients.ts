@@ -169,6 +169,11 @@ export function scaleNutrients(nu: Nutrients, factor: number): Nutrients {
   return out;
 }
 
+/** Every nutrient known to be 0 (e.g. a day with nothing logged). */
+export function zeroNutrients(): Nutrients {
+  return Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, 0])) as unknown as Nutrients;
+}
+
 /** Nutrients for `grams` of a food given its per-100 g values. */
 export function nutrientsForGrams(per100g: Nutrients, grams: number): Nutrients {
   return roundNutrients(scaleNutrients(per100g, grams / 100));

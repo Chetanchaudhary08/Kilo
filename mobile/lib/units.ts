@@ -26,6 +26,11 @@ export function nutrientsForGrams(per100g: Nutrients, grams: number): Nutrients 
 }
 
 /** null only if null everywhere; known values summed. */
+/** Every nutrient known to be 0 (a day with nothing logged). */
+export function zeroNutrients(): Nutrients {
+  return Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, 0])) as unknown as Nutrients;
+}
+
 export function sumNutrients(list: Nutrients[]): Nutrients {
   const out = emptyNutrients();
   for (const k of NUTRIENT_KEYS) {

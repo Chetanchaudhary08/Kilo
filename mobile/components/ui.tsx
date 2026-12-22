@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { palette, radius, space, type, TOUCH } from '@/lib/theme';
+import { useKeyboardHeight } from '@/lib/keyboard';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -240,7 +241,9 @@ export function Screen({
   contentStyle?: StyleProp<ViewStyle>;
 }) {
   const insets = useSafeAreaInsets();
-  const bottomPad = (inTabs ? TAB_BAR_HEIGHT : 0) + insets.bottom + PILL_HEIGHT + space.xxl;
+  const keyboard = useKeyboardHeight();
+  // With the keyboard up, pad by its height so the lowest fields can scroll above it.
+  const bottomPad = keyboard > 0 ? keyboard + space.xxl : (inTabs ? TAB_BAR_HEIGHT : 0) + insets.bottom + PILL_HEIGHT + space.xxl;
   if (!scroll) {
     return (
       <View style={{ flex: 1, backgroundColor: palette.bg, paddingTop: insets.top }}>
@@ -263,6 +266,8 @@ export function Screen({
         {header}
         <View style={[{ paddingHorizontal: space.lg, gap: space.md }, contentStyle]}>{children}</View>
       </ScrollView>
+      {/* Solid strip under the translucent status bar so scrolled content doesn't run under the clock. */}
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: palette.bg }} />
     </View>
   );
 }

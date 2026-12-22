@@ -37,6 +37,15 @@ ITEM RULES:
 KILO DATABASE FOODS (key = name):
 ${FOOD_LIST}`;
 
+/**
+ * Did the user name a meal slot? Models tend to guess one (often "lunch") even when
+ * told not to, so their guess is only trusted when the text actually mentions a meal.
+ */
+const MEAL_WORDS = /\b(breakfast|brunch|lunch|dinner|supper|snacks?|pre[\s-]?workout|post[\s-]?workout|before (the )?gym|after (the )?gym|morning|evening|night|tiffin|nashta|khana)\b/i;
+export function mentionsMealSlot(text: string | undefined): boolean {
+  return Boolean(text && MEAL_WORDS.test(text));
+}
+
 /* ------------------------------------------------------------------ */
 /* parse-meal                                                          */
 /* ------------------------------------------------------------------ */
@@ -48,7 +57,7 @@ export async function parseMeal(user: UserDoc, req: ParseMealRequest): Promise<P
       ? 'Identify every food and drink in this photo and estimate portions using visual scale cues (a standard steel thali ≈ 30 cm, katori ≈ 150 mL, spoon ≈ 15 cm).'
       : 'Parse this meal description into individual food items.',
     req.text ? `User's description: """${req.text}"""` : '',
-    req.mealType ? `Meal slot chosen by the user: ${req.mealType}.` : 'Infer the meal slot if obvious, else null.',
+    req.mealType ? `Meal slot chosen by the user: ${req.mealType}.` : 'Set mealType only if the description names the meal (e.g. "for lunch", "post workout"); otherwise null.',
   ]
     .filter(Boolean)
     .join('\n');
@@ -64,7 +73,8 @@ export async function parseMeal(user: UserDoc, req: ParseMealRequest): Promise<P
   });
 
   const items = await reconcileItems(data.items, isPhoto ? 'ai_photo' : 'ai_text');
-  const mealType: MealType = req.mealType ?? data.mealType ?? defaultMealType(user.timezone);
+  const aiSlot = mentionsMealSlot(req.text) ? data.mealType : null;
+  const mealType: MealType = req.mealType ?? aiSlot ?? defaultMealType(user.timezone);
   return { items, mealType, provider };
 }
 
@@ -150,7 +160,7 @@ export async function runCommand(user: UserDoc, message: string, dateKey: string
     const log = await FoodLogModel.create({
       userId: user._id,
       dateKey,
-      mealType: data.logPayload.mealType,
+      mealType: mentionsMealSlot(message) ? data.logPayload.mealType : defaultMealType(user.timezone),
       items,
       totals,
     });

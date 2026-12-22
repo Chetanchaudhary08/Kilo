@@ -44,7 +44,7 @@ function ItemRow({ log, item, onDelete }: { log: FoodLog; item: LogItem; onDelet
         <View style={{ flex: 1 }}>
           <Txt numberOfLines={1}>{item.name}</Txt>
           <Num variant="caption" muted>
-            {`${fmt(item.grams)} g · P ${fmt(item.nutrients.protein_g)} · F ${fmt(item.nutrients.fiber_total_g, 1)}${estimated ? ' · ~est' : ''}`}
+            {`${fmt(item.grams)} g · P ${fmt(item.nutrients.protein_g)} · Fib ${fmt(item.nutrients.fiber_total_g, 1)}${estimated ? ' · ~est' : ''}`}
           </Num>
         </View>
         <Num weight="600" color={item.nutrients.calories === null ? palette.muted : accents.protein}>

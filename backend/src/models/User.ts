@@ -5,6 +5,8 @@ export interface UserInsight {
   dateKey: string;
   text: string;
   generatedAt: Date;
+  /** What the day looked like when the insight was written; it is shown only while this still matches. */
+  basis?: string;
 }
 
 export interface IUser {
@@ -52,7 +54,7 @@ const TargetsSchema = new Schema<Targets>(
 );
 
 const InsightSchema = new Schema<UserInsight>(
-  { dateKey: String, text: String, generatedAt: Date },
+  { dateKey: String, text: String, generatedAt: Date, basis: String },
   { _id: false },
 );
 

@@ -4,10 +4,12 @@ import { Pressable } from './Pressable';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { palette, radius, space } from '@/lib/theme';
+import { useKeyboardHeight } from '@/lib/keyboard';
 
 /** Bottom sheet: Modal + Reanimated slide/fade transitions. */
 export function Sheet({ visible, onClose, children, maxHeight = '88%' }: { visible: boolean; onClose: () => void; children: ReactNode; maxHeight?: `${number}%` }) {
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
   return (
     <Modal visible={visible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       {visible ? (
@@ -26,7 +28,8 @@ export function Sheet({ visible, onClose, children, maxHeight = '88%' }: { visib
               borderWidth: 1,
               borderBottomWidth: 0,
               borderColor: palette.line,
-              paddingBottom: insets.bottom + space.md,
+              // Android: lift the content above the keyboard (the window no longer resizes).
+              paddingBottom: (keyboard > 0 ? keyboard : insets.bottom) + space.md,
             }}
           >
             <View style={{ alignItems: 'center', paddingTop: space.sm, paddingBottom: space.xs }}>

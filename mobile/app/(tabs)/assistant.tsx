@@ -9,6 +9,7 @@ import type { ChatMessageDTO } from '@/lib/types';
 import { api, errorMessage } from '@/lib/api';
 import { useAIRouter } from '@/lib/useAIRouter';
 import { palette, radius, space, TOUCH } from '@/lib/theme';
+import { useKeyboardHeight } from '@/lib/keyboard';
 import { Chip, EmptyState, ErrorState, Header, SkeletonCard, Txt, TAB_BAR_HEIGHT } from '@/components/ui';
 
 function Dot({ delay }: { delay: number }) {
@@ -34,6 +35,7 @@ const STARTERS = ['How much protein is left today?', 'Log 2 roti and dal for lun
 
 export default function Assistant() {
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
   const { send, busy } = useAIRouter();
   const [messages, setMessages] = useState<ChatMessageDTO[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -118,7 +120,7 @@ export default function Assistant() {
         ) : null}
         {messages && messages.length === 0 && busy ? <Typing /> : null}
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: insets.bottom + TAB_BAR_HEIGHT + space.sm, borderTopWidth: 1, borderTopColor: palette.line, backgroundColor: palette.bg }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: (keyboard > 0 ? keyboard : insets.bottom + TAB_BAR_HEIGHT) + space.sm, borderTopWidth: 1, borderTopColor: palette.line, backgroundColor: palette.bg }}>
         <TextInput
           value={text}
           onChangeText={setText}

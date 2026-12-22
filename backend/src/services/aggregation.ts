@@ -8,7 +8,7 @@ import {
   type HydrationTotals,
   type MealType,
 } from '../types/api';
-import { nutrientsForGrams, sumNutrients, withNetCarbs, type Nutrients } from '../types/nutrients';
+import { nutrientsForGrams, sumNutrients, withNetCarbs, zeroNutrients, type Nutrients } from '../types/nutrients';
 import { FoodLogModel } from '../models/FoodLog';
 import { HydrationLog, type IHydrationEntry } from '../models/HydrationLog';
 import type { UserDoc } from '../models/User';
@@ -83,7 +83,8 @@ export async function getDaySummary(user: UserDoc, dateKey: string): Promise<Day
     return { mealType, logs: ml, totals: sumNutrients(ml.map((l) => l.totals)) };
   }).filter((m) => m.logs.length > 0);
 
-  const totals = sumNutrients(logs.map((l) => l.totals));
+  // Nothing logged is a known zero, not "unknown" (which the app shows as —).
+  const totals = logs.length > 0 ? sumNutrients(logs.map((l) => l.totals)) : zeroNutrients();
   const hyd = hydrationTotals(hydration?.entries ?? []);
   const training = isTrainingDay(user, dateKey);
   const summary: DaySummary = {
