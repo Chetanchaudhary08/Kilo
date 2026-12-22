@@ -1,9 +1,10 @@
 import { StyleSheet, View } from 'react-native';
-import { Tabs } from 'expo-router';
+import { Redirect, Tabs } from 'expo-router';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { palette } from '@/lib/theme';
+import { useStore } from '@/lib/store';
 import { TAB_BAR_HEIGHT, type IconName } from '@/components/ui';
 
 const ICONS: Record<string, [IconName, IconName]> = {
@@ -17,6 +18,10 @@ const ICONS: Record<string, [IconName, IconName]> = {
 /** Frosted black tab bar. */
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
+  const hydrated = useStore((s) => s.hydrated);
+  const profileId = useStore((s) => s.profileId);
+  // No profile on this phone yet: the tabs have nothing to show, go set one up.
+  if (hydrated && !profileId) return <Redirect href="/onboarding" />;
   return (
     <Tabs
       screenOptions={({ route }) => ({

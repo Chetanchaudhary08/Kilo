@@ -1,7 +1,7 @@
 import '../global.css';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { Stack, useRouter, useSegments, type Href } from 'expo-router';
+import { Stack, useRootNavigationState, useRouter, useSegments, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -26,12 +26,14 @@ function useBootstrap(): { boot: Boot; error: string | null; retry: () => void }
   const profileId = useStore((s) => s.profileId);
   const activeUser = useStore((s) => s.activeUser);
   const router = useRouter();
+  // router.replace before the navigator mounts is silently dropped in release builds.
+  const navReady = Boolean(useRootNavigationState()?.key);
   const [boot, setBoot] = useState<Boot>('pending');
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || !navReady) return;
     let cancelled = false;
     const run = async () => {
       const { squadCode, sessionToken } = useStore.getState();
@@ -73,7 +75,7 @@ function useBootstrap(): { boot: Boot; error: string | null; retry: () => void }
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated, profileId, attempt]);
+  }, [hydrated, navReady, profileId, attempt]);
 
   const retry = useCallback(() => {
     setError(null);
