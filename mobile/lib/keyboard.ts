@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Keyboard, Platform } from 'react-native';
+import { Dimensions, Keyboard, Platform } from 'react-native';
 
 /**
  * Height of the on-screen keyboard on Android, 0 when hidden (and always 0 on iOS,
@@ -13,7 +13,12 @@ export function useKeyboardHeight(): number {
   const [height, setHeight] = useState(0);
   useEffect(() => {
     if (Platform.OS !== 'android') return;
-    const show = Keyboard.addListener('keyboardDidShow', (e) => setHeight(e.endCoordinates.height));
+    const show = Keyboard.addListener('keyboardDidShow', (e) => {
+      // endCoordinates.height can leave out the navigation-bar strip under the keyboard;
+      // the distance from the keyboard's top edge to the bottom of the screen does not.
+      const fromTop = Dimensions.get('screen').height - e.endCoordinates.screenY;
+      setHeight(Math.max(e.endCoordinates.height, fromTop));
+    });
     const hide = Keyboard.addListener('keyboardDidHide', () => setHeight(0));
     return () => {
       show.remove();
